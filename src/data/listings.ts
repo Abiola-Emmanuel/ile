@@ -4,13 +4,14 @@ export type Listing = {
   area: string;
   address: string;
   price_ngn: number;
-  type: 'rent' | 'sale';
+  type?: 'rent' | 'sale'; // not in the database yet
   bedrooms: number;
-  bathrooms: number;
+  bathrooms?: number; // not in the database yet
   description: string;
   lat?: number;
   lng?: number;
   agent_id: string;
+  agent?: Agent | null; // joined by the listings query
   created_at: string;
   photos: string[];
 
@@ -20,15 +21,15 @@ export type Agent = {
   id: string;
   name: string;
   phone: string;
-  is_verified: boolean;
+  verified: boolean;
 };
 
 const photos = (seed: string) => [1, 2, 3].map((n) => `https://picsum.photos/seed/${seed}-${n}/800/600`);
 
 export const agents: Agent[] = [
-  { id: 'a1', name: 'Chidi Okafor', phone: '08030000001', is_verified: true },
-  { id: 'a2', name: 'Blessing Amadi', phone: '08030000002', is_verified: false },
-  { id: 'a3', name: 'Tonye Briggs', phone: '08030000003', is_verified: true },
+  { id: 'a1', name: 'Chidi Okafor', phone: '08030000001', verified: true },
+  { id: 'a2', name: 'Blessing Amadi', phone: '08030000002', verified: false },
+  { id: 'a3', name: 'Tonye Briggs', phone: '08030000003', verified: true },
 ];
 
 export const listings: Listing[] = [

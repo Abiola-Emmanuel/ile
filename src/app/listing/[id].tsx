@@ -1,8 +1,20 @@
+import DoorCover from "@/components/DoorCover";
+import { formatDetails, formatPrice } from "@/components/format";
+import { PHOTO_RATIO } from "@/components/ListingPhoto";
 import { useListings } from "@/context/ListingContext";
+import colors from "@/theme/colors";
 import { Image as Photo } from "expo-image";
-import { Stack, router, useLocalSearchParams } from "expo-router";
+import { Link, router, useLocalSearchParams, usePreventZoomTransitionDismissal } from "expo-router";
 import { useState } from "react";
-import { ActivityIndicator, FlatList, Pressable, Text, View, useWindowDimensions } from "react-native";
+import {
+  ActivityIndicator,
+  FlatList,
+  Platform,
+  Pressable,
+  Text,
+  View,
+  useWindowDimensions,
+} from "react-native";
 import Animated, {
   Extrapolation,
   interpolate,
@@ -12,12 +24,21 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+const SUPPORTS_ZOOM = Platform.OS === "ios" && parseInt(String(Platform.Version), 10) >= 18;
+
+// Swipe-to-close may only start at the left edge, clear of the gallery and the page scroll
+const CLOSE_FROM_LEFT_EDGE = { unstable_dismissalBoundsRect: { minX: 0, maxX: 32 } };
+
 export default function ListingPage() {
   const { listings, loading } = useListings();
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, from } = useLocalSearchParams<{ id: string; from?: string }>();
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [index, setIndex] = useState(0);
+  const [heroLoaded, setHeroLoaded] = useState(false);
+  const zoomed = SUPPORTS_ZOOM && from === "card";
+  const heroHeight = width / PHOTO_RATIO;
+  usePreventZoomTransitionDismissal(CLOSE_FROM_LEFT_EDGE);
 
   const scrollY = useSharedValue(0);
   const onScroll = useAnimatedScrollHandler((e) => {
@@ -25,37 +46,51 @@ export default function ListingPage() {
   });
 
   const bigTitleStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(scrollY.value, [250, 330], [1, 0], Extrapolation.CLAMP),
+    opacity: interpolate(scrollY.value, [heroHeight - 50, heroHeight + 30], [1, 0], Extrapolation.CLAMP),
   }));
   const barStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(scrollY.value, [290, 340], [0, 1], Extrapolation.CLAMP),
+    opacity: interpolate(scrollY.value, [heroHeight - 10, heroHeight + 40], [0, 1], Extrapolation.CLAMP),
   }));
 
   const listing = listings.find((l) => l.id === id);
+  if (loading) return <ActivityIndicator className="mt-20" />;
   if (!listing) return <Text>Listing not found</Text>;
 
-  if (loading) return <ActivityIndicator className="mt-20" />;
+  const photos = listing.photos ?? [];
 
   return (
-    <View className="flex-1 bg-white">
-      <Stack.Screen options={{ headerShown: false }} />
+    <View className="flex-1 bg-canvas">
 
       <Animated.ScrollView onScroll={onScroll} scrollEventThrottle={16}>
-        <FlatList
-          data={listing.photos}
-          horizontal
-          pagingEnabled
-          showsHorizontalScrollIndicator={false}
-          keyExtractor={(uri) => uri}
-          onMomentumScrollEnd={(e) =>
-            setIndex(Math.round(e.nativeEvent.contentOffset.x / width))
-          }
-          renderItem={({ item }) => (
-            <Photo source={{ uri: item }} style={{ width, height: 300 }} />
-          )}
-        />
+        <Link.AppleZoomTarget>
+          <View
+            collapsable={false}
+            style={{ width, height: heroHeight, overflow: "hidden", backgroundColor: colors.mist }}
+          >
+            <FlatList
+              data={photos}
+              horizontal
+              pagingEnabled
+              showsHorizontalScrollIndicator={false}
+              keyExtractor={(uri, i) => `${i}-${uri}`}
+              onMomentumScrollEnd={(e) =>
+                setIndex(Math.round(e.nativeEvent.contentOffset.x / width))
+              }
+              renderItem={({ item, index: i }) => (
+                <Photo
+                  source={{ uri: item }}
+                  style={{ width, height: heroHeight }}
+                  contentFit="cover"
+                  onLoad={i === 0 ? () => setHeroLoaded(true) : undefined}
+                />
+              )}
+            />
+            {/* The zoom already carried the photo here, so only other entrances get the door */}
+            {!zoomed && <DoorCover open={heroLoaded} />}
+          </View>
+        </Link.AppleZoomTarget>
         <View className="flex-row justify-center gap-2 mt-3">
-          {listing.photos.map((uri, i) => (
+          {photos.map((uri, i) => (
             <View
               key={uri}
               className={`h-2 w-2 rounded-full ${i === index ? "bg-black" : "bg-gray-300"}`}
@@ -66,9 +101,9 @@ export default function ListingPage() {
           <Animated.Text style={[{ fontSize: 26, fontWeight: "bold" }, bigTitleStyle]}>
             {listing.title}
           </Animated.Text>
-          <Text className="text-lg mt-1">₦{listing.price_ngn.toLocaleString()}</Text>
+          <Text className="text-lg mt-1">{formatPrice(listing.price_ngn)}</Text>
           <Text className="text-gray-500">
-            {listing.area} · {listing.bedrooms} bed · {listing.bathrooms} bath
+            {formatDetails(listing)}
           </Text>
           <Text className="mt-3">{listing.description}</Text>
           <View style={{ height: 600 }} />
